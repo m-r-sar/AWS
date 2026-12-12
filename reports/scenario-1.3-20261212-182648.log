@@ -1,0 +1,73 @@
+
+################ Сценарій 1.3. Подвійне натискання ################
+HTTP 200 {'status': 'ok'}
+HTTP 402 {"error": "insufficient_funds"} (0.35 c)
+HTTP 201 {"order_id": "98735bac-f72b-43c7-b467-fef67a6e22bf", "status": "CONFIRMED"} (0.40 c)
+
+GET /state:
+{
+  "balances": {
+    "u1": 500,
+    "u10": 1500,
+    "u11": 1500,
+    "u12": 1500,
+    "u13": 1500,
+    "u14": 1500,
+    "u15": 1500,
+    "u16": 1500,
+    "u17": 1500,
+    "u18": 1500,
+    "u19": 1500,
+    "u2": 1500,
+    "u20": 1500,
+    "u3": 1500,
+    "u4": 1500,
+    "u5": 1500,
+    "u6": 1500,
+    "u7": 1500,
+    "u8": 1500,
+    "u9": 1500
+  },
+  "config": {
+    "decision_delay": 0.0,
+    "mode": "simple",
+    "naive": false
+  },
+  "orders": {
+    "CONFIRMED": 1,
+    "FAILED": 1,
+    "PENDING": 0
+  },
+  "stock": {
+    "p1": 9
+  },
+  "tx": {
+    "bank": {
+      "ABORTED": 1,
+      "COMMITTED": 1,
+      "PREPARED": 0,
+      "RELEASED": 0
+    },
+    "coordinator": {
+      "ABORT": 0,
+      "COMMIT": 0,
+      "STARTED": 0
+    },
+    "warehouse": {
+      "ABORTED": 0,
+      "COMMITTED": 1,
+      "PREPARED": 0,
+      "RELEASED": 1
+    }
+  }
+}
+
+баланс u1 = 500 (має бути 500, не від'ємний)
+Перевірки:
+  [PASS] залишок на складі не від'ємний (stock=9)
+  [PASS] продано + залишок = 10 (CONFIRMED=1 + stock=9)
+  [PASS] баланс жодного покупця не від'ємний (min=500)
+  [PASS] списано = CONFIRMED x 1000 грн (списано=1000, CONFIRMED x 1000=1000)
+  [PASS] немає PENDING-замовлень (PENDING=0)
+  [PASS] немає транзакцій PREPARED у учасників (PREPARED=0)
+  [PASS] немає STARTED у журналі координатора (STARTED=0)

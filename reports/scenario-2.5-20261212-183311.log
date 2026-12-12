@@ -1,0 +1,97 @@
+
+################ Сценарій 2.5. Блокування ################
+HTTP 200 {'status': 'ok'}
+
+--- 1) 9 покупок u1..u9 (на складі лишається 1) ---
+HTTP 201  {"order_id": "ac372ab7-0445-4957-9aca-924c8f07ac8e", "status": "CONFIRMED"}  (0.39 s)
+HTTP 201  {"order_id": "63510f71-2b87-4643-b61a-853cd43d65f5", "status": "CONFIRMED"}  (0.37 s)
+HTTP 201  {"order_id": "49ffdb43-11c2-4815-aa6b-1fb9b6d3656c", "status": "CONFIRMED"}  (0.35 s)
+HTTP 201  {"order_id": "dab052bb-d765-4028-809b-6aaf43f2dfe1", "status": "CONFIRMED"}  (0.40 s)
+HTTP 201  {"order_id": "e2a6e3f6-4196-4612-b041-0e862a00269b", "status": "CONFIRMED"}  (0.40 s)
+HTTP 201  {"order_id": "8dbd6647-4db3-4ba8-bc92-490cda2d1c3c", "status": "CONFIRMED"}  (0.40 s)
+HTTP 201  {"order_id": "14a60d86-bda4-4093-af24-0a891432838d", "status": "CONFIRMED"}  (0.37 s)
+HTTP 201  {"order_id": "a10d7625-d384-472a-9c36-27ef2c0a7b23", "status": "CONFIRMED"}  (0.36 s)
+HTTP 201  {"order_id": "1100f982-c4c6-428b-a751-7153298691fc", "status": "CONFIRMED"}  (0.40 s)
+
+--- 2) DECISION_DELAY=60 ---
+HTTP 200 {"decision_delay": 60.0, "mode": "2pc", "naive": false}
+
+--- 3) замовлення u10 у фоні ---
+(чекаю 4 с: u10 «завис» у вікні між фазами)
+tx_id u10 = 5a0a7a45-b213-4668-ad73-a6b626c06635
+
+--- 4) стан учасників під час затримки ---
+tx 5a0a7a45-b213-4668-ad73-a6b626c06635:
+  Склад: {"state":"PREPARED"}
+
+  Банк:  {"state":"PREPARED"}
+
+  "stock": {
+    "p1": 0
+  },
+
+--- 5) замовлення u11 -> 409, хоча остання станція ще не продана ---
+HTTP 409  {"error": "out_of_stock"}  (0.32 s)
+(чекаю 62 с: чекаємо завершення затримки)
+
+--- 6) відповідь u10 (очікуємо 201) ---
+HTTP 201  {"order_id": "5a0a7a45-b213-4668-ad73-a6b626c06635", "status": "CONFIRMED"}  (60.51 s)
+
+--- Підсумок ---
+HTTP 200
+{
+  "balances": {
+    "u1": 500,
+    "u10": 500,
+    "u11": 1500,
+    "u12": 1500,
+    "u13": 1500,
+    "u14": 1500,
+    "u15": 1500,
+    "u16": 1500,
+    "u17": 1500,
+    "u18": 1500,
+    "u19": 1500,
+    "u2": 500,
+    "u20": 1500,
+    "u3": 500,
+    "u4": 500,
+    "u5": 500,
+    "u6": 500,
+    "u7": 500,
+    "u8": 500,
+    "u9": 500
+  },
+  "config": {
+    "decision_delay": 0.0,
+    "mode": "2pc",
+    "naive": false
+  },
+  "orders": {
+    "CONFIRMED": 10,
+    "FAILED": 1,
+    "PENDING": 0
+  },
+  "stock": {
+    "p1": 0
+  },
+  "tx": {
+    "bank": {
+      "ABORTED": 1,
+      "COMMITTED": 10,
+      "PREPARED": 0,
+      "RELEASED": 0
+    },
+    "coordinator": {
+      "ABORT": 1,
+      "COMMIT": 10,
+      "STARTED": 0
+    },
+    "warehouse": {
+      "ABORTED": 1,
+      "COMMITTED": 10,
+      "PREPARED": 0,
+      "RELEASED": 0
+    }
+  }
+}

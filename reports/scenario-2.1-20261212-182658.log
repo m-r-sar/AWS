@@ -1,0 +1,140 @@
+
+################ Сценарій 2.1. Успішна транзакція і голос NO ################
+HTTP 200 {'status': 'ok'}
+
+--- 1) покупка u1: обидва YES -> COMMIT ---
+HTTP 201  {"order_id": "3574cdc4-614b-4b32-8a93-d70094b4b8b3", "status": "CONFIRMED"}  (0.40 s)
+
+--- 2) повторна покупка u1: Банк голосує NO (залишилось 500 грн) -> ABORT ---
+HTTP 402  {"error": "insufficient_funds"}  (0.33 s)
+
+--- tx_log (журнал координатора) ---
+tx_id                                  state    wh_ack bank_ack decided_at
+3574cdc4-614b-4b32-8a93-d70094b4b8b3   COMMIT   1      1        2026-12-12 16:27:06.440000
+8b94962f-76d2-4851-8442-dd2e59d34ec2   ABORT    1      1        2026-12-12 16:27:07.035000
+
+--- Стан транзакцій у учасників (GET /tx/{tx_id}) ---
+tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3:
+  Склад: {"state":"COMMITTED"}
+
+  Банк:  {"state":"COMMITTED"}
+
+tx 8b94962f-76d2-4851-8442-dd2e59d34ec2:
+  Склад: {"state":"ABORTED"}
+
+  Банк:  {"state":"ABORTED"}
+
+
+--- GET /state (склад 9, u1 = 500) ---
+HTTP 200
+{
+  "balances": {
+    "u1": 500,
+    "u10": 1500,
+    "u11": 1500,
+    "u12": 1500,
+    "u13": 1500,
+    "u14": 1500,
+    "u15": 1500,
+    "u16": 1500,
+    "u17": 1500,
+    "u18": 1500,
+    "u19": 1500,
+    "u2": 1500,
+    "u20": 1500,
+    "u3": 1500,
+    "u4": 1500,
+    "u5": 1500,
+    "u6": 1500,
+    "u7": 1500,
+    "u8": 1500,
+    "u9": 1500
+  },
+  "config": {
+    "decision_delay": 0.0,
+    "mode": "2pc",
+    "naive": false
+  },
+  "orders": {
+    "CONFIRMED": 1,
+    "FAILED": 1,
+    "PENDING": 0
+  },
+  "stock": {
+    "p1": 9
+  },
+  "tx": {
+    "bank": {
+      "ABORTED": 1,
+      "COMMITTED": 1,
+      "PREPARED": 0,
+      "RELEASED": 0
+    },
+    "coordinator": {
+      "ABORT": 1,
+      "COMMIT": 1,
+      "STARTED": 0
+    },
+    "warehouse": {
+      "ABORTED": 1,
+      "COMMITTED": 1,
+      "PREPARED": 0,
+      "RELEASED": 0
+    }
+  }
+}
+
+--- Журнал Магазину ---
+16:26:50 INFO order 48f4e1cf-f8f8-4d64-8c7b-bb868f0c7e2b CONFIRMED (simple mode)
+16:26:50 INFO order 45eeb372-63d0-4f24-887d-fba9b67f4400 CONFIRMED (simple mode)
+16:26:50 INFO order 0efdaccb-08a3-4fa0-aef4-7fe967661c6c CONFIRMED (simple mode)
+16:26:50 INFO order aa7718f2-96fc-4d11-b07a-c58493515ee3 CONFIRMED (simple mode)
+16:26:50 INFO order 555919d3-d117-4b7e-913b-ce07877d5e30 CONFIRMED (simple mode)
+16:26:50 INFO order 4b86ce90-cab7-48a4-8414-0411aed495de CONFIRMED (simple mode)
+16:26:50 INFO order 6648eb14-5ff0-4509-b72d-a4bbd51a464e CONFIRMED (simple mode)
+16:26:50 INFO order 8191aa72-f11f-4a62-b6d5-6ce1ca0b6d0d CONFIRMED (simple mode)
+16:26:51 WARNING CONFIG now: {'mode': '2pc', 'decision_delay': 0.0, 'naive': False}
+16:26:55 WARNING CONFIG now: {'mode': 'simple', 'decision_delay': 0.0, 'naive': False}
+16:26:56 WARNING RESET done
+16:26:56 INFO order 98735bac-f72b-43c7-b467-fef67a6e22bf CONFIRMED (simple mode)
+16:26:57 WARNING CONFIG now: {'mode': '2pc', 'decision_delay': 0.0, 'naive': False}
+16:27:05 WARNING CONFIG now: {'mode': '2pc', 'decision_delay': 0.0, 'naive': False}
+16:27:05 WARNING RESET done
+16:27:06 INFO tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3 STARTED (user=u1 product=p1 qty=1 amount=1000)
+16:27:06 INFO tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3 votes: warehouse=YES bank=YES
+16:27:06 WARNING tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3 DECISION COMMIT
+16:27:06 INFO tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3: warehouse acknowledged COMMIT
+16:27:06 INFO tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3: bank acknowledged COMMIT
+16:27:07 INFO tx 8b94962f-76d2-4851-8442-dd2e59d34ec2 STARTED (user=u1 product=p1 qty=1 amount=1000)
+16:27:07 INFO tx 8b94962f-76d2-4851-8442-dd2e59d34ec2 votes: warehouse=YES bank=NO(insufficient_funds)
+16:27:07 WARNING tx 8b94962f-76d2-4851-8442-dd2e59d34ec2 DECISION ABORT (insufficient_funds)
+16:27:07 INFO tx 8b94962f-76d2-4851-8442-dd2e59d34ec2: bank acknowledged ABORT
+16:27:07 INFO tx 8b94962f-76d2-4851-8442-dd2e59d34ec2: warehouse acknowledged ABORT
+
+--- Журнал Складу ---
+16:26:55 WARNING CONFIG now: {'naive': False, 'pause': 0.2}
+16:26:55 WARNING RESET: stock p1=10, price=1000
+16:26:56 INFO order 98735bac-f72b-43c7-b467-fef67a6e22bf /reserve -> YES
+16:26:56 INFO order 62a5358f-b8c0-4016-8ce1-cda9a07f50ce /reserve -> YES
+16:26:56 INFO order 62a5358f-b8c0-4016-8ce1-cda9a07f50ce /release -> RELEASED
+16:26:57 WARNING CONFIG now: {'naive': False, 'pause': 0.2}
+16:27:05 WARNING CONFIG now: {'naive': False, 'pause': 0.2}
+16:27:05 WARNING RESET: stock p1=10, price=1000
+16:27:06 INFO tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3 PREPARE product=p1 qty=1 -> YES
+16:27:06 INFO tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3 COMMIT -> COMMITTED
+16:27:07 INFO tx 8b94962f-76d2-4851-8442-dd2e59d34ec2 PREPARE product=p1 qty=1 -> YES
+16:27:07 INFO tx 8b94962f-76d2-4851-8442-dd2e59d34ec2 ABORT -> ABORTED
+
+--- Журнал Банку ---
+16:26:51 WARNING CONFIG now: {'naive': False, 'pause': 0.2}
+16:26:55 WARNING CONFIG now: {'naive': False, 'pause': 0.2}
+16:26:55 WARNING RESET: accounts u1-u20 = 1500
+16:26:56 INFO order 98735bac-f72b-43c7-b467-fef67a6e22bf /charge -> YES
+16:26:56 INFO order 62a5358f-b8c0-4016-8ce1-cda9a07f50ce /charge -> NO insufficient_funds
+16:26:57 WARNING CONFIG now: {'naive': False, 'pause': 0.2}
+16:27:05 WARNING CONFIG now: {'naive': False, 'pause': 0.2}
+16:27:05 WARNING RESET: accounts u1-u20 = 1500
+16:27:06 INFO tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3 PREPARE user=u1 amount=1000 -> YES
+16:27:06 INFO tx 3574cdc4-614b-4b32-8a93-d70094b4b8b3 COMMIT -> COMMITTED
+16:27:07 INFO tx 8b94962f-76d2-4851-8442-dd2e59d34ec2 PREPARE user=u1 amount=1000 -> NO insufficient_funds
+16:27:07 INFO tx 8b94962f-76d2-4851-8442-dd2e59d34ec2 ABORT -> ABORTED

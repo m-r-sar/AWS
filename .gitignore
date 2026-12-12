@@ -7,6 +7,5 @@ deploy/state.env
 *.env
 !deploy/.keep
 
-reports/
 __pycache__/
 *.pyc

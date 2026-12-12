@@ -402,7 +402,7 @@ def get_state():
         result["errors"] = errors
     return jsonify(result)
 
-
+# Admin endpoints
 @app.post("/admin/reset")
 def admin_reset():
     sw, _ = call(WAREHOUSE_URL, "/admin/reset", {}, timeout=(2, 10))
@@ -420,7 +420,6 @@ def admin_reset():
     return jsonify({"status": "ok"})
 
 
-# Admin endpoints
 @app.get("/admin/config")
 def admin_config_get():
     return jsonify(CFG)

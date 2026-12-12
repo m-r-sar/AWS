@@ -1,0 +1,82 @@
+
+################ Сценарій 1.1. Звичайна покупка (рівень 1) ################
+HTTP 200 {'status': 'ok'}
+
+--- POST /orders u1 ---
+HTTP 201  {"order_id": "3f11dbca-3273-4e2f-b05d-1cd5c24465fd", "status": "CONFIRMED"}  (0.34 s)
+
+--- GET /orders/3f11dbca-3273-4e2f-b05d-1cd5c24465fd ---
+{"order_id":"3f11dbca-3273-4e2f-b05d-1cd5c24465fd","product":"p1","qty":1,"status":"CONFIRMED","user":"u1"}
+
+
+--- GET /state ---
+HTTP 200
+{
+  "balances": {
+    "u1": 500,
+    "u10": 1500,
+    "u11": 1500,
+    "u12": 1500,
+    "u13": 1500,
+    "u14": 1500,
+    "u15": 1500,
+    "u16": 1500,
+    "u17": 1500,
+    "u18": 1500,
+    "u19": 1500,
+    "u2": 1500,
+    "u20": 1500,
+    "u3": 1500,
+    "u4": 1500,
+    "u5": 1500,
+    "u6": 1500,
+    "u7": 1500,
+    "u8": 1500,
+    "u9": 1500
+  },
+  "config": {
+    "decision_delay": 0.0,
+    "mode": "simple",
+    "naive": false
+  },
+  "orders": {
+    "CONFIRMED": 1,
+    "FAILED": 0,
+    "PENDING": 0
+  },
+  "stock": {
+    "p1": 9
+  },
+  "tx": {
+    "bank": {
+      "ABORTED": 0,
+      "COMMITTED": 1,
+      "PREPARED": 0,
+      "RELEASED": 0
+    },
+    "coordinator": {
+      "ABORT": 0,
+      "COMMIT": 0,
+      "STARTED": 0
+    },
+    "warehouse": {
+      "ABORTED": 0,
+      "COMMITTED": 1,
+      "PREPARED": 0,
+      "RELEASED": 0
+    }
+  }
+}
+
+--- Чеки в S3 ---
+2026-12-12 18:26:33        245 3f11dbca-3273-4e2f-b05d-1cd5c24465fd.json
+{
+  "order_id": "3f11dbca-3273-4e2f-b05d-1cd5c24465fd",
+  "tx_id": "3f11dbca-3273-4e2f-b05d-1cd5c24465fd",
+  "user": "u1",
+  "product": "p1",
+  "qty": 1,
+  "amount": 1000,
+  "status": "CONFIRMED",
+  "confirmed_at": "2026-12-12 16:26:32.653000"
+}

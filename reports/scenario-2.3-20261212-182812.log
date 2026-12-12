@@ -1,0 +1,123 @@
+
+################ Сценарій 2.3. Збій координатора (SIGKILL Магазину під час DECISION_DELAY) ################
+HTTP 200 {'status': 'ok'}
+
+--- Замовлення u3 у фоні ---
+(чекаю 5 с: обидва учасники мають бути PREPARED)
+tx_id = a41baa5e-6a15-41d0-9afe-813f64030de8
+
+--- ДО збою: tx_log і стан учасників ---
+tx_id                                  state    wh_ack bank_ack decided_at
+a41baa5e-6a15-41d0-9afe-813f64030de8   STARTED  0      0        None
+tx a41baa5e-6a15-41d0-9afe-813f64030de8:
+  Склад: {"state":"PREPARED"}
+
+  Банк:  {"state":"PREPARED"}
+
+
+--- SIGKILL Магазину ---
+Магазин перезапущено systemd (Restart=always)
+(чекаю 8 с: recovery: STARTED -> ABORT, finisher доставляє abort)
+
+--- ПІСЛЯ перезапуску: tx_log і стан учасників ---
+tx_id                                  state    wh_ack bank_ack decided_at
+a41baa5e-6a15-41d0-9afe-813f64030de8   ABORT    1      1        2026-12-12 16:28:34.907000
+tx a41baa5e-6a15-41d0-9afe-813f64030de8:
+  Склад: {"state":"ABORTED"}
+
+  Банк:  {"state":"ABORTED"}
+
+
+--- Відповідь клієнта (u3) - очікуємо обрив з'єднання ---
+HTTP 0  {"error": "connection: Remote end closed connection without response"}  (12.22 s)
+
+--- Фрагмент журналу Магазину (journalctl) ---
+16:27:46 INFO tx 518190c0-ae54-4d9c-b386-b0003d91ec86 votes: warehouse=YES bank=ERR(service_unavailable)
+16:27:46 WARNING tx 518190c0-ae54-4d9c-b386-b0003d91ec86 DECISION ABORT (service_unavailable)
+16:27:46 WARNING call http://172.31.92.15:8082/tx/518190c0-ae54-4d9c-b386-b0003d91ec86/abort failed: ConnectionError
+16:27:46 WARNING tx 518190c0-ae54-4d9c-b386-b0003d91ec86: bank did not acknowledge ABORT yet
+16:27:46 INFO tx 518190c0-ae54-4d9c-b386-b0003d91ec86: warehouse acknowledged ABORT
+16:27:49 INFO finisher: re-sending ABORT for tx 518190c0-ae54-4d9c-b386-b0003d91ec86 (wh_ack=1 bank_ack=0)
+16:27:49 INFO tx 518190c0-ae54-4d9c-b386-b0003d91ec86: bank acknowledged ABORT
+16:28:07 WARNING CONFIG now: {'mode': '2pc', 'decision_delay': 0.0, 'naive': False}
+16:28:18 WARNING CONFIG now: {'mode': '2pc', 'decision_delay': 0.0, 'naive': False}
+16:28:19 WARNING RESET done
+16:28:19 WARNING CONFIG now: {'mode': '2pc', 'decision_delay': 30.0, 'naive': False}
+16:28:20 INFO tx a41baa5e-6a15-41d0-9afe-813f64030de8 STARTED (user=u3 product=p1 qty=1 amount=1000)
+16:28:20 INFO tx a41baa5e-6a15-41d0-9afe-813f64030de8 votes: warehouse=YES bank=YES
+16:28:20 WARNING tx a41baa5e-6a15-41d0-9afe-813f64030de8: DECISION_DELAY 30s (both participants are PREPARED)
+shop.service: Sent signal SIGKILL to main process 19878 (python3) on client request.
+shop.service: Main process exited, code=killed, status=9/KILL
+shop.service: Failed with result 'signal'.
+shop.service: Consumed 1.894s CPU time.
+shop.service: Scheduled restart job, restart counter is at 1.
+Stopped shop.service - lab6 shop service.
+shop.service: Consumed 1.894s CPU time.
+Started shop.service - lab6 shop service.
+16:28:34 INFO database 'shop' is ready
+16:28:34 WARNING RECOVERY: tx a41baa5e-6a15-41d0-9afe-813f64030de8 is STARTED without decision -> ABORT
+16:28:34 WARNING RECOVERY: tx a41baa5e-6a15-41d0-9afe-813f64030de8 has decision ABORT, not acknowledged by all -> will re-send
+16:28:34 INFO serving on :8080 (waitress, 64 threads)
+16:28:34 INFO Serving on http://0.0.0.0:8080
+16:28:39 INFO finisher: re-sending ABORT for tx a41baa5e-6a15-41d0-9afe-813f64030de8 (wh_ack=0 bank_ack=0)
+16:28:39 INFO tx a41baa5e-6a15-41d0-9afe-813f64030de8: warehouse acknowledged ABORT
+16:28:39 INFO tx a41baa5e-6a15-41d0-9afe-813f64030de8: bank acknowledged ABORT
+
+--- GET /state (склад 10, u3 = 1500) ---
+HTTP 200
+{
+  "balances": {
+    "u1": 1500,
+    "u10": 1500,
+    "u11": 1500,
+    "u12": 1500,
+    "u13": 1500,
+    "u14": 1500,
+    "u15": 1500,
+    "u16": 1500,
+    "u17": 1500,
+    "u18": 1500,
+    "u19": 1500,
+    "u2": 1500,
+    "u20": 1500,
+    "u3": 1500,
+    "u4": 1500,
+    "u5": 1500,
+    "u6": 1500,
+    "u7": 1500,
+    "u8": 1500,
+    "u9": 1500
+  },
+  "config": {
+    "decision_delay": 0.0,
+    "mode": "2pc",
+    "naive": false
+  },
+  "orders": {
+    "CONFIRMED": 0,
+    "FAILED": 1,
+    "PENDING": 0
+  },
+  "stock": {
+    "p1": 10
+  },
+  "tx": {
+    "bank": {
+      "ABORTED": 1,
+      "COMMITTED": 0,
+      "PREPARED": 0,
+      "RELEASED": 0
+    },
+    "coordinator": {
+      "ABORT": 1,
+      "COMMIT": 0,
+      "STARTED": 0
+    },
+    "warehouse": {
+      "ABORTED": 1,
+      "COMMITTED": 0,
+      "PREPARED": 0,
+      "RELEASED": 0
+    }
+  }
+}

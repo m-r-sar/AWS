@@ -1,0 +1,80 @@
+
+################ Сценарій 2.2. Учасник недоступний (Банк зупинено) ################
+HTTP 200 {'status': 'ok'}
+Банк зупинено
+
+--- Замовлення u2 -> очікуємо 503 ---
+HTTP 503  {"error": "service_unavailable"}  (0.34 s)
+
+--- Запускаю Банк знову ---
+(чекаю 12 с: finisher доставить abort Банку, Банк запишеться ABORTED)
+
+--- tx_log ---
+tx_id                                  state    wh_ack bank_ack decided_at
+518190c0-ae54-4d9c-b386-b0003d91ec86   ABORT    1      1        2026-12-12 16:27:46.195000
+
+--- Стан транзакції ---
+tx 518190c0-ae54-4d9c-b386-b0003d91ec86:
+  Склад: {"state":"ABORTED"}
+
+  Банк:  {"state":"ABORTED"}
+
+
+--- GET /state (склад 10, u2 = 1500) ---
+HTTP 200
+{
+  "balances": {
+    "u1": 1500,
+    "u10": 1500,
+    "u11": 1500,
+    "u12": 1500,
+    "u13": 1500,
+    "u14": 1500,
+    "u15": 1500,
+    "u16": 1500,
+    "u17": 1500,
+    "u18": 1500,
+    "u19": 1500,
+    "u2": 1500,
+    "u20": 1500,
+    "u3": 1500,
+    "u4": 1500,
+    "u5": 1500,
+    "u6": 1500,
+    "u7": 1500,
+    "u8": 1500,
+    "u9": 1500
+  },
+  "config": {
+    "decision_delay": 0.0,
+    "mode": "2pc",
+    "naive": false
+  },
+  "orders": {
+    "CONFIRMED": 0,
+    "FAILED": 1,
+    "PENDING": 0
+  },
+  "stock": {
+    "p1": 10
+  },
+  "tx": {
+    "bank": {
+      "ABORTED": 1,
+      "COMMITTED": 0,
+      "PREPARED": 0,
+      "RELEASED": 0
+    },
+    "coordinator": {
+      "ABORT": 1,
+      "COMMIT": 0,
+      "STARTED": 0
+    },
+    "warehouse": {
+      "ABORTED": 1,
+      "COMMITTED": 0,
+      "PREPARED": 0,
+      "RELEASED": 0
+    }
+  }
+}

@@ -1,0 +1,125 @@
+
+################ Сценарій 2.4. Збій учасника після голосування (Банк зупинено у вікні PREPARED) ################
+HTTP 200 {'status': 'ok'}
+
+--- Замовлення u4 у фоні ---
+(чекаю 5 с: обидва учасники PREPARED)
+tx_id = 3060ce39-7b8f-4ef4-bf59-74ce9841524d
+tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d:
+  Склад: {"state":"PREPARED"}
+
+  Банк:  {"state":"PREPARED"}
+
+Банк ЗУПИНЕНО
+(чекаю 32 с: закінчується затримка, координатор записує COMMIT)
+
+--- Відповідь клієнта u4 ---
+HTTP 201  {"order_id": "3060ce39-7b8f-4ef4-bf59-74ce9841524d", "status": "CONFIRMED"}  (30.45 s)
+
+--- Поки Банк зупинений: tx_log (COMMIT, bank_ack=0), Склад ---
+tx_id                                  state    wh_ack bank_ack decided_at
+3060ce39-7b8f-4ef4-bf59-74ce9841524d   COMMIT   1      0        2026-12-12 16:31:11.975000
+Склад: {"state":"COMMITTED"}
+
+Банк недоступний по HTTP; його стан PREPARED зберігається в його БД і буде видно після запуску.
+(чекаю 30 с: Банк лежить ~1 хвилину; координатор повторює commit кожні 5 с)
+
+--- Запускаю Банк ---
+Банк одразу після старту: {"state":"COMMITTED"}
+
+(чекаю 10 с: finisher доставляє commit)
+
+--- Після відновлення ---
+tx_id                                  state    wh_ack bank_ack decided_at
+3060ce39-7b8f-4ef4-bf59-74ce9841524d   COMMIT   1      1        2026-12-12 16:31:11.975000
+tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d:
+  Склад: {"state":"COMMITTED"}
+
+  Банк:  {"state":"COMMITTED"}
+
+
+--- Журнал Магазину (повторні спроби) ---
+16:31:20 WARNING call http://172.31.92.15:8082/tx/3060ce39-7b8f-4ef4-bf59-74ce9841524d/commit failed: ConnectionError
+16:31:20 WARNING tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank did not acknowledge COMMIT yet
+16:31:25 INFO finisher: re-sending COMMIT for tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d (wh_ack=1 bank_ack=0)
+16:31:25 WARNING call http://172.31.92.15:8082/tx/3060ce39-7b8f-4ef4-bf59-74ce9841524d/commit failed: ConnectionError
+16:31:25 WARNING tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank did not acknowledge COMMIT yet
+16:31:30 INFO finisher: re-sending COMMIT for tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d (wh_ack=1 bank_ack=0)
+16:31:30 WARNING call http://172.31.92.15:8082/tx/3060ce39-7b8f-4ef4-bf59-74ce9841524d/commit failed: ConnectionError
+16:31:30 WARNING tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank did not acknowledge COMMIT yet
+16:31:35 INFO finisher: re-sending COMMIT for tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d (wh_ack=1 bank_ack=0)
+16:31:35 WARNING call http://172.31.92.15:8082/tx/3060ce39-7b8f-4ef4-bf59-74ce9841524d/commit failed: ConnectionError
+16:31:35 WARNING tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank did not acknowledge COMMIT yet
+16:31:40 INFO finisher: re-sending COMMIT for tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d (wh_ack=1 bank_ack=0)
+16:31:40 WARNING call http://172.31.92.15:8082/tx/3060ce39-7b8f-4ef4-bf59-74ce9841524d/commit failed: ConnectionError
+16:31:40 WARNING tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank did not acknowledge COMMIT yet
+16:31:45 INFO finisher: re-sending COMMIT for tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d (wh_ack=1 bank_ack=0)
+16:31:45 WARNING call http://172.31.92.15:8082/tx/3060ce39-7b8f-4ef4-bf59-74ce9841524d/commit failed: ConnectionError
+16:31:45 WARNING tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank did not acknowledge COMMIT yet
+16:31:50 INFO finisher: re-sending COMMIT for tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d (wh_ack=1 bank_ack=0)
+16:31:50 WARNING call http://172.31.92.15:8082/tx/3060ce39-7b8f-4ef4-bf59-74ce9841524d/commit failed: ConnectionError
+16:31:50 WARNING tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank did not acknowledge COMMIT yet
+16:31:55 INFO finisher: re-sending COMMIT for tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d (wh_ack=1 bank_ack=0)
+16:31:55 WARNING call http://172.31.92.15:8082/tx/3060ce39-7b8f-4ef4-bf59-74ce9841524d/commit failed: ConnectionError
+16:31:55 WARNING tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank did not acknowledge COMMIT yet
+16:32:00 INFO finisher: re-sending COMMIT for tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d (wh_ack=1 bank_ack=0)
+16:32:00 INFO tx 3060ce39-7b8f-4ef4-bf59-74ce9841524d: bank acknowledged COMMIT
+
+--- GET /state (склад 9, u4 = 500) ---
+HTTP 200
+{
+  "balances": {
+    "u1": 1500,
+    "u10": 1500,
+    "u11": 1500,
+    "u12": 1500,
+    "u13": 1500,
+    "u14": 1500,
+    "u15": 1500,
+    "u16": 1500,
+    "u17": 1500,
+    "u18": 1500,
+    "u19": 1500,
+    "u2": 1500,
+    "u20": 1500,
+    "u3": 1500,
+    "u4": 500,
+    "u5": 1500,
+    "u6": 1500,
+    "u7": 1500,
+    "u8": 1500,
+    "u9": 1500
+  },
+  "config": {
+    "decision_delay": 30.0,
+    "mode": "2pc",
+    "naive": false
+  },
+  "orders": {
+    "CONFIRMED": 1,
+    "FAILED": 0,
+    "PENDING": 0
+  },
+  "stock": {
+    "p1": 9
+  },
+  "tx": {
+    "bank": {
+      "ABORTED": 0,
+      "COMMITTED": 1,
+      "PREPARED": 0,
+      "RELEASED": 0
+    },
+    "coordinator": {
+      "ABORT": 0,
+      "COMMIT": 1,
+      "STARTED": 0
+    },
+    "warehouse": {
+      "ABORTED": 0,
+      "COMMITTED": 1,
+      "PREPARED": 0,
+      "RELEASED": 0
+    }
+  }
+}
