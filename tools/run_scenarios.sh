@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# ./run_scenarios.sh <1.1 1.2 1.3 2.1 2.2 2.3 2.4 2.5 2.6 | all>
+
+set -uo pipefail
+export MSYS_NO_PATHCONV=1
+HERE="$(cd "$(dirname "$0")" && pwd)"
+DEPLOY="$HERE/../deploy"
+REPORTS="$HERE/../reports"
+mkdir -p "$REPORTS"
+source "$DEPLOY/state.env" || { echo "Немає deploy/state.env - спершу deploy/up.sh"; exit 1; }
+PY=()
+for cand in python3 python "py -3"; do
+  out=$($cand -c 'import sys; print(sys.version_info[0])' 2>/dev/null | tr -d '\r\n') || out=""
+  if [ "$out" = "3" ]; then read -r -a PY <<< "$cand"; break; fi
+done
+[ ${#PY[@]} -gt 0 ] || { echo "Не знайдено робочий Python 3 (встановіть його або в WSL: sudo apt install python3)"; exit 1; }
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+
+L6() { ( cd "$HERE" && "${PY[@]}" lab6.py "$@" ); }
+SSH() { "$DEPLOY/ssh.sh" "$@"; }
+TS=$(date +%Y%m%d-%H%M%S)
+
+hdr()  { echo; echo "################ $* ################"; }
+step() { echo; echo "--- $* ---"; }
+wh_tx()   { SSH shop "curl -s -m 5 http://$WH_PRIV:8081/tx/$1" || true; echo; }
+bank_tx() { SSH shop "curl -s -m 5 http://$BANK_PRIV:8082/tx/$1" || true; echo; }
+show_tx() { echo "tx $1:"; echo -n "  Склад: "; wh_tx "$1"; echo -n "  Банк:  "; bank_tx "$1"; }
+wait_up() {
+  for _ in $(seq 1 60); do
+    curl -s -m 3 "$SHOP_URL/health" | grep -q ok && return 0; sleep 1
+  done; return 1
+}
+sleep_msg() { echo "(чекаю $1 с: $2)"; sleep "$1"; }
+
+# ---------------------------------------------------------------- 1.x
+prep1() { L6 config --mode simple --delay 0 --naive "${1:-off}" >/dev/null; L6 reset; }
+
+s1_1() {
+  hdr "Сценарій 1.1. Звичайна покупка (рівень 1)"
+  prep1
+  step "POST /orders u1"; OUT=$(L6 buy --user u1); echo "$OUT"
+  ID=$(echo "$OUT" | sed -n 's/.*"order_id": "\([^"]*\)".*/\1/p')
+  step "GET /orders/$ID"; curl -s "$SHOP_URL/orders/$ID"; echo
+  step "GET /state"; L6 state
+  step "Чеки в S3"
+  aws s3 ls "s3://$BUCKET/receipts/" --region us-east-1
+  aws s3 cp "s3://$BUCKET/receipts/$ID.json" - --region us-east-1; echo
+}
+s1_2() {
+  hdr "Сценарій 1.2. Розпродаж: наївна і атомарна версії"
+  prep1 on;  L6 sale --users 20 --label "НАЇВНЕ резервування (SELECT + пауза + UPDATE)"
+  prep1 off; L6 sale --users 20 --label "АТОМАРНЕ резервування (UPDATE ... WHERE qty >= N)"
+}
+s1_3() { hdr "Сценарій 1.3. Подвійне натискання"; prep1; L6 double --user u1; }
+
+# ---------------------------------------------------------------- 2.x
+prep2pc() { L6 config --mode 2pc --delay 0 --naive off >/dev/null; L6 reset; }
+
+s2_1() {
+  hdr "Сценарій 2.1. Успішна транзакція і голос NO"
+  prep2pc
+  step "1) покупка u1: обидва YES -> COMMIT"
+  L6 buy --user u1
+  step "2) повторна покупка u1: Банк голосує NO (залишилось 500 грн) -> ABORT"
+  L6 buy --user u1
+  step "tx_log (журнал координатора)"; L6 txlog
+  step "Стан транзакцій у учасників (GET /tx/{tx_id})"
+  for id in $(L6 tx-ids | tr -d '\r'); do show_tx "$id"; done
+  step "GET /state (склад 9, u1 = 500)"; L6 state
+  step "Журнал Магазину"; SSH shop "sudo journalctl -u shop -n 80 --no-pager -o cat | grep -v \"Sending signal\" | tail -25"
+  step "Журнал Складу";  SSH warehouse "sudo journalctl -u warehouse -n 12 --no-pager -o cat"
+  step "Журнал Банку";   SSH bank "sudo journalctl -u bank -n 12 --no-pager -o cat"
+}
+
+s2_2() {
+  hdr "Сценарій 2.2. Учасник недоступний (Банк зупинено)"
+  prep2pc
+  SSH bank "sudo systemctl stop bank"; echo "Банк зупинено"
+  step "Замовлення u2 -> очікуємо 503"
+  L6 buy --user u2
+  step "Запускаю Банк знову"; SSH bank "sudo systemctl start bank"
+  sleep_msg 12 "finisher доставить abort Банку, Банк запишеться ABORTED"
+  step "tx_log"; L6 txlog
+  step "Стан транзакції"; for id in $(L6 tx-ids | tr -d '\r'); do show_tx "$id"; done
+  step "GET /state (склад 10, u2 = 1500)"; L6 state
+}
+
+s2_3() {
+  hdr "Сценарій 2.3. Збій координатора (SIGKILL Магазину під час DECISION_DELAY)"
+  prep2pc; L6 config --delay 30 >/dev/null
+  step "Замовлення u3 у фоні"
+  L6 buy --user u3 > "$REPORTS/bg-2.3-$TS.out" 2>&1 &
+  sleep_msg 5 "обидва учасники мають бути PREPARED"
+  TX=$(L6 last-tx | tr -d '\r'); echo "tx_id = $TX"
+  step "ДО збою: tx_log і стан учасників"; L6 txlog; show_tx "$TX"
+  step "SIGKILL Магазину"
+  SSH shop "sudo systemctl kill -s SIGKILL shop"
+  sleep 3; wait_up && echo "Магазин перезапущено systemd (Restart=always)"
+  sleep_msg 8 "recovery: STARTED -> ABORT, finisher доставляє abort"
+  step "ПІСЛЯ перезапуску: tx_log і стан учасників"; L6 txlog; show_tx "$TX"
+  step "Відповідь клієнта (u3) - очікуємо обрив з'єднання"; cat "$REPORTS/bg-2.3-$TS.out" 2>/dev/null
+  step "Фрагмент журналу Магазину (journalctl)"; SSH shop "sudo journalctl -u shop -n 80 --no-pager -o cat | grep -v \"Sending signal\" | tail -30"
+  step "GET /state (склад 10, u3 = 1500)"; L6 state
+}
+
+s2_4() {
+  hdr "Сценарій 2.4. Збій учасника після голосування (Банк зупинено у вікні PREPARED)"
+  prep2pc; L6 config --delay 30 >/dev/null
+  step "Замовлення u4 у фоні"
+  L6 buy --user u4 > "$REPORTS/bg-2.4-$TS.out" 2>&1 &
+  sleep_msg 5 "обидва учасники PREPARED"
+  TX=$(L6 last-tx | tr -d '\r'); echo "tx_id = $TX"
+  show_tx "$TX"
+  SSH bank "sudo systemctl stop bank"; echo "Банк ЗУПИНЕНО"
+  sleep_msg 32 "закінчується затримка, координатор записує COMMIT"
+  step "Відповідь клієнта u4"; cat "$REPORTS/bg-2.4-$TS.out" 2>/dev/null
+  step "Поки Банк зупинений: tx_log (COMMIT, bank_ack=0), Склад"
+  L6 txlog; echo -n "Склад: "; wh_tx "$TX"
+  echo "Банк недоступний по HTTP; його стан PREPARED зберігається в його БД і буде видно після запуску."
+  sleep_msg 30 "Банк лежить ~1 хвилину; координатор повторює commit кожні 5 с"
+  step "Запускаю Банк"; SSH bank "sudo systemctl start bank"
+  echo -n "Банк одразу після старту: "; bank_tx "$TX"
+  sleep_msg 10 "finisher доставляє commit"
+  step "Після відновлення"; L6 txlog; show_tx "$TX"
+  step "Журнал Магазину (повторні спроби)"; SSH shop "sudo journalctl -u shop -n 80 --no-pager -o cat | grep -v \"Sending signal\" | tail -25"
+  step "GET /state (склад 9, u4 = 500)"; L6 state
+}
+
+s2_5() {
+  hdr "Сценарій 2.5. Блокування"
+  prep2pc
+  step "1) 9 покупок u1..u9 (на складі лишається 1)"
+  for i in 1 2 3 4 5 6 7 8 9; do L6 buy --user u$i; done
+  step "2) DECISION_DELAY=60"; L6 config --delay 60
+  step "3) замовлення u10 у фоні"
+  L6 buy --user u10 > "$REPORTS/bg-2.5-$TS.out" 2>&1 &
+  sleep_msg 4 "u10 «завис» у вікні між фазами"
+  TX=$(L6 last-tx | tr -d '\r'); echo "tx_id u10 = $TX"
+  step "4) стан учасників під час затримки"; show_tx "$TX"
+  L6 state | grep -A2 '"stock"'
+  step "5) замовлення u11 -> 409, хоча остання станція ще не продана"
+  L6 buy --user u11
+  sleep_msg 62 "чекаємо завершення затримки"
+  step "6) відповідь u10 (очікуємо 201)"; cat "$REPORTS/bg-2.5-$TS.out"
+  L6 config --delay 0 >/dev/null
+  step "Підсумок"; L6 state
+}
+
+s2_6() { hdr "Сценарій 2.6. Розпродаж через 2PC + порівняння з рівнем 1"; L6 compare; }
+
+run() {
+  case "$1" in
+    1.1) s1_1;; 1.2) s1_2;; 1.3) s1_3;;
+    2.1) s2_1;; 2.2) s2_2;; 2.3) s2_3;; 2.4) s2_4;; 2.5) s2_5;; 2.6) s2_6;;
+    all) for s in 1.1 1.2 1.3 2.1 2.2 2.3 2.4 2.5 2.6; do run "$s"; done;;
+    *) echo "Невідомий сценарій: $1"; exit 1;;
+  esac
+}
+
+[ $# -ge 1 ] || { sed -n '2,5p' "$0"; exit 1; }
+for sc in "$@"; do
+  LOG="$REPORTS/scenario-$sc-$TS.log"
+  run "$sc" 2>&1 | tee "$LOG"
+  echo "(журнал збережено: $LOG)"
+done
+L6 config --mode 2pc --delay 0 --naive off >/dev/null 2>&1 || true
